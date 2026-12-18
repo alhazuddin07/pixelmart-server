@@ -73,3 +73,98 @@ export const getSellerApplicationById = async (
     _id: new ObjectId(applicationId),
   });
 };
+
+// Approve Seller Application
+export const approveSellerApplication = async (
+  applicationId: string,
+  adminId: string
+) => {
+  if (!ObjectId.isValid(applicationId)) {
+    return null;
+  }
+
+  const application = await getApplicationCollection().findOne({
+    _id: new ObjectId(applicationId),
+    status: "pending",
+  });
+
+  if (!application) {
+    return null;
+  }
+
+  if (!ObjectId.isValid(application.userId)) {
+    return null;
+  }
+
+  const userCollection = getDB().collection("user");
+
+  const userUpdate = await userCollection.updateOne(
+    {
+      _id: new ObjectId(application.userId),
+      role: "buyer",
+    },
+    {
+      $set: {
+        role: "seller",
+      },
+    }
+  );
+
+  if (userUpdate.matchedCount === 0) {
+    return null;
+  }
+
+  const result = await getApplicationCollection().updateOne(
+    {
+      _id: new ObjectId(applicationId),
+      status: "pending",
+    },
+    {
+      $set: {
+        status: "approved",
+        reviewedBy: adminId,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  if (result.modifiedCount === 0) {
+    return null;
+  }
+
+  return getApplicationCollection().findOne({
+    _id: new ObjectId(applicationId),
+  });
+};
+
+// Reject Seller Application
+export const rejectSellerApplication = async (
+  applicationId: string,
+  adminId: string,
+  reason: string
+) => {
+  if (!ObjectId.isValid(applicationId)) {
+    return null;
+  }
+
+  return getApplicationCollection().findOneAndUpdate(
+    {
+      _id: new ObjectId(applicationId),
+      status: "pending",
+    },
+    {
+      $set: {
+        status: "rejected",
+        rejectionReason: reason,
+        reviewedBy: adminId,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    },
+    {
+      returnDocument: "after",
+    }
+  );
+};
+
