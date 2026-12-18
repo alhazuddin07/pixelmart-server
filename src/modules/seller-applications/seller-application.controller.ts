@@ -8,6 +8,11 @@ import {
   getSellerApplicationById,
 } from "./seller-application.service.js";
 
+import {
+  approveSellerApplication,
+  rejectSellerApplication,
+} from "./seller-application.service.js";
+
 // Submit Seller Application
 export const submitSellerApplication = async (
   req: Request,
@@ -187,3 +192,88 @@ export const getApplicationById = async (
     });
   }
 };
+
+
+// Admin: Approve Seller Application
+export const approveApplication = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const applicationId = Array.isArray(req.params.id)
+      ? req.params.id[0] ?? ""
+      : req.params.id;
+    const application = await approveSellerApplication(
+      applicationId,
+      req.user!.id
+    );
+
+    if (!application) {
+      return res.status(404).json({
+        success: false,
+        message:
+          "Application not found, already reviewed, or applicant is not a buyer.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Seller application approved successfully.",
+      data: application,
+    });
+  } catch (error) {
+    console.error("Approve application error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to approve seller application.",
+    });
+  }
+};
+
+// Admin: Reject Seller Application
+export const rejectApplication = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const { reason } = req.body;
+
+    if (typeof reason !== "string" || !reason.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Rejection reason is required.",
+      });
+    }
+
+    const applicationId = Array.isArray(req.params.id)
+      ? req.params.id[0] ?? ""
+      : req.params.id;
+    const application = await rejectSellerApplication(
+      applicationId,
+      req.user!.id,
+      reason.trim()
+    );
+
+    if (!application) {
+      return res.status(404).json({
+        success: false,
+        message: "Application not found or already reviewed.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Seller application rejected successfully.",
+      data: application,
+    });
+  } catch (error) {
+    console.error("Reject application error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to reject seller application.",
+    });
+  }
+};
+
