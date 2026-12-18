@@ -5,7 +5,9 @@ import { auth } from "../lib/auth.js";
 
 export interface AuthenticatedUser {
   id: string;
-  role?: string | null;
+  role: string;
+  name: string;
+  email: string;
 }
 
 declare global {
@@ -35,7 +37,9 @@ export const verifyToken = async (
 
     req.user = {
       id: session.user.id,
-      role: session?.user?.role,
+      role: session.user.role ?? "user",
+      name: session.user.name,
+      email: session.user.email,
     };
 
     next();
