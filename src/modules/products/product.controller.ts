@@ -1,6 +1,10 @@
 
 import type { Request, Response } from "express";
+import { ObjectId } from "mongodb";
+
 import * as productService from "./product.service.js";
+import { validateProductInput } from "./product.validation.js";
+import { getDB } from "../../config/db.js";
 
 // Create Product
 export const createProduct = async (
@@ -8,8 +12,35 @@ export const createProduct = async (
   res: Response
 ) => {
   try {
+    const validation = validateProductInput(req.body);
+
+    if (!validation.isValid) {
+      return res.status(400).json({
+        success: false,
+        message: "Product validation failed.",
+        errors: validation.errors,
+      });
+    }
+
+    const categoryId = new ObjectId(req.body.categoryId);
+
+    const category = await getDB()
+      .collection("categories")
+      .findOne({
+        _id: categoryId,
+        isActive: true,
+      });
+
+    if (!category) {
+      return res.status(400).json({
+        success: false,
+        message: "Selected category is unavailable.",
+      });
+    }
+
     const product = await productService.createProduct({
       ...req.body,
+      categoryId,
       sellerId: req.user!.id,
     });
 
@@ -91,16 +122,68 @@ export const updateSellerProduct = async (
   res: Response
 ) => {
   try {
+    const existingProduct =
+      await productService.getSellerProductById(
+        req.params.id as string,
+        req.user!.id
+      );
+
+    if (!existingProduct) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    // Validate merged data so partial updates are supported
+    const mergedData = {
+      ...existingProduct,
+      ...req.body,
+      categoryId:
+        req.body.categoryId ?? existingProduct.categoryId.toString(),
+    };
+
+    const validation = validateProductInput(mergedData);
+
+    if (!validation.isValid) {
+      return res.status(400).json({
+        success: false,
+        message: "Product validation failed.",
+        errors: validation.errors,
+      });
+    }
+
+    const categoryId = new ObjectId(mergedData.categoryId);
+
+    const category = await getDB()
+      .collection("categories")
+      .findOne({
+        _id: categoryId,
+        isActive: true,
+      });
+
+    if (!category) {
+      return res.status(400).json({
+        success: false,
+        message: "Selected category is unavailable.",
+      });
+    }
+
+    const updateData = {
+      ...req.body,
+      categoryId,
+    };
+
     const product = await productService.updateSellerProduct(
       req.params.id as string,
       req.user!.id,
-      req.body
+      updateData
     );
 
     if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found.",
+        message: "Product could not be updated.",
       });
     }
 

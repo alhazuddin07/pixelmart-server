@@ -15,9 +15,9 @@ export const createProduct = async (
 ) => {
   const now = new Date();
 
-  const product = {
+  const product: IProduct = {
     ...productData,
-    status: "pending" as const,
+    status: "pending",
     createdAt: now,
     updatedAt: now,
   };
@@ -65,8 +65,6 @@ export const updateSellerProduct = async (
     return null;
   }
 
-  const allowedUpdates: Partial<IProduct> = {};
-
   const allowedFields: (keyof IProduct)[] = [
     "name",
     "categoryId",
@@ -81,6 +79,8 @@ export const updateSellerProduct = async (
     "fileSize",
     "digitalFile",
   ];
+
+  const allowedUpdates: Partial<IProduct> = {};
 
   for (const field of allowedFields) {
     if (updateData[field] !== undefined) {
@@ -101,8 +101,13 @@ export const updateSellerProduct = async (
         status: "pending",
         updatedAt: new Date(),
       },
+      $unset: {
+        rejectionReason: "",
+      },
     },
-    { returnDocument: "after" }
+    {
+      returnDocument: "after",
+    }
   );
 };
 
@@ -118,6 +123,8 @@ export const deleteSellerProduct = async (
   return getProductCollection().deleteOne({
     _id: new ObjectId(productId),
     sellerId,
-    status: { $in: ["pending", "rejected"] },
+    status: {
+      $in: ["pending", "rejected"],
+    },
   });
 };
