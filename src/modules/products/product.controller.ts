@@ -6,12 +6,45 @@ import * as productService from "./product.service.js";
 import { validateProductInput } from "./product.validation.js";
 import { getDB } from "../../config/db.js";
 
+// Check Digital File Ownership
+const isValidDigitalFile = (
+  digitalFile: any,
+  sellerId: string
+): boolean => {
+  const expectedFolder = `pixelmart/digital-products/${sellerId}/`;
+
+  return (
+    digitalFile &&
+    typeof digitalFile.storageKey === "string" &&
+    digitalFile.storageKey.startsWith(expectedFolder) &&
+    typeof digitalFile.originalName === "string" &&
+    digitalFile.originalName.trim().length > 0 &&
+    typeof digitalFile.mimeType === "string" &&
+    digitalFile.mimeType.trim().length > 0 &&
+    typeof digitalFile.size === "number" &&
+    Number.isFinite(digitalFile.size) &&
+    digitalFile.size > 0
+  );
+};
+
 // Create Product
 export const createProduct = async (
   req: Request,
   res: Response
 ) => {
   try {
+    const sellerId = req.user!.id;
+    const digitalFile = req.body.digitalFile;
+
+    // Verify Digital File Ownership
+    if (!isValidDigitalFile(digitalFile, sellerId)) {
+      return res.status(403).json({
+        success: false,
+        message: "Invalid digital file or file ownership.",
+      });
+    }
+
+    // Validate Product Input
     const validation = validateProductInput(req.body);
 
     if (!validation.isValid) {
@@ -24,6 +57,7 @@ export const createProduct = async (
 
     const categoryId = new ObjectId(req.body.categoryId);
 
+    // Check Active Category
     const category = await getDB()
       .collection("categories")
       .findOne({
@@ -41,7 +75,14 @@ export const createProduct = async (
     const product = await productService.createProduct({
       ...req.body,
       categoryId,
-      sellerId: req.user!.id,
+      sellerId,
+      digitalFile: {
+        storageKey: digitalFile.storageKey,
+        originalName: digitalFile.originalName,
+        mimeType: digitalFile.mimeType,
+        size: digitalFile.size,
+      },
+      fileSize: digitalFile.size,
     });
 
     return res.status(201).json({
@@ -122,10 +163,13 @@ export const updateSellerProduct = async (
   res: Response
 ) => {
   try {
+    const sellerId = req.user!.id;
+
+    // Find Existing Product
     const existingProduct =
       await productService.getSellerProductById(
         req.params.id as string,
-        req.user!.id
+        sellerId
       );
 
     if (!existingProduct) {
@@ -135,12 +179,27 @@ export const updateSellerProduct = async (
       });
     }
 
-    // Validate merged data so partial updates are supported
+    // Use New Digital File or Existing Digital File
+    const digitalFile =
+      req.body.digitalFile ?? existingProduct.digitalFile;
+
+    // Verify Digital File Ownership
+    if (!isValidDigitalFile(digitalFile, sellerId)) {
+      return res.status(403).json({
+        success: false,
+        message: "Invalid digital file or file ownership.",
+      });
+    }
+
+    // Validate Merged Data for Partial Updates
     const mergedData = {
       ...existingProduct,
       ...req.body,
       categoryId:
-        req.body.categoryId ?? existingProduct.categoryId.toString(),
+        req.body.categoryId ??
+        existingProduct.categoryId.toString(),
+      digitalFile,
+      fileSize: digitalFile.size,
     };
 
     const validation = validateProductInput(mergedData);
@@ -155,6 +214,7 @@ export const updateSellerProduct = async (
 
     const categoryId = new ObjectId(mergedData.categoryId);
 
+    // Check Active Category
     const category = await getDB()
       .collection("categories")
       .findOne({
@@ -172,11 +232,18 @@ export const updateSellerProduct = async (
     const updateData = {
       ...req.body,
       categoryId,
+      digitalFile: {
+        storageKey: digitalFile.storageKey,
+        originalName: digitalFile.originalName,
+        mimeType: digitalFile.mimeType,
+        size: digitalFile.size,
+      },
+      fileSize: digitalFile.size,
     };
 
     const product = await productService.updateSellerProduct(
       req.params.id as string,
-      req.user!.id,
+      sellerId,
       updateData
     );
 
@@ -233,3 +300,60 @@ export const deleteSellerProduct = async (
     });
   }
 };
+
+
+// Get All Approved Products (Public)
+export const getApprovedProducts = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const products = await productService.getApprovedProducts();
+
+    return res.status(200).json({
+      success: true,
+      message: "Approved products retrieved successfully.",
+      data: products,
+    });
+  } catch (error) {
+    console.error("Get approved products error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve products.",
+    });
+  }
+};
+
+// Get Single Approved Product (Public)
+export const getApprovedProductById = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const product = await productService.getApprovedProductById(
+      req.params.id as string
+    );
+
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Product retrieved successfully.",
+      data: product,
+    });
+  } catch (error) {
+    console.error("Get approved product error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve product.",
+    });
+  }
+};
+

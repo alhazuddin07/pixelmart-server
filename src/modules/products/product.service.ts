@@ -128,3 +128,115 @@ export const deleteSellerProduct = async (
     },
   });
 };
+
+
+// Get All Approved Products (Public)
+export const getApprovedProducts = async () => {
+  return getProductCollection()
+    .aggregate([
+      {
+        $match: {
+          status: "approved",
+        },
+      },
+      {
+        $sort: {
+          createdAt: -1,
+        },
+      },
+      {
+        $lookup: {
+          from: "categories",
+          localField: "categoryId",
+          foreignField: "_id",
+          as: "category",
+        },
+      },
+      {
+        $unwind: {
+          path: "$category",
+          preserveNullAndEmptyArrays: false,
+        },
+      },
+      {
+        $project: {
+          name: 1,
+          shortDescription: 1,
+          fullDescription: 1,
+          thumbnailImage: 1,
+          previewImages: 1,
+          regularPrice: 1,
+          discountPrice: 1,
+          tags: 1,
+          fileType: 1,
+          fileSize: 1,
+          sellerId: 1,
+          createdAt: 1,
+          category: {
+            _id: "$category._id",
+            name: "$category.name",
+            slug: "$category.slug",
+          },
+        },
+      },
+    ])
+    .toArray();
+};
+
+// Get Single Approved Product (Public)
+export const getApprovedProductById = async (
+  productId: string
+) => {
+  if (!ObjectId.isValid(productId)) {
+    return null;
+  }
+
+  const products = await getProductCollection()
+    .aggregate([
+      {
+        $match: {
+          _id: new ObjectId(productId),
+          status: "approved",
+        },
+      },
+      {
+        $lookup: {
+          from: "categories",
+          localField: "categoryId",
+          foreignField: "_id",
+          as: "category",
+        },
+      },
+      {
+        $unwind: {
+          path: "$category",
+          preserveNullAndEmptyArrays: false,
+        },
+      },
+      {
+        $project: {
+          name: 1,
+          shortDescription: 1,
+          fullDescription: 1,
+          thumbnailImage: 1,
+          previewImages: 1,
+          regularPrice: 1,
+          discountPrice: 1,
+          tags: 1,
+          fileType: 1,
+          fileSize: 1,
+          sellerId: 1,
+          createdAt: 1,
+          category: {
+            _id: "$category._id",
+            name: "$category.name",
+            slug: "$category.slug",
+          },
+        },
+      },
+    ])
+    .toArray();
+
+  return products[0] ?? null;
+};
+
