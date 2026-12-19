@@ -1,6 +1,7 @@
 
 import { Router } from "express";
 
+import { verifyBuyer } from "../../middlewares/verify-buyer.js";
 import { verifyToken } from "../../middlewares/verify-token.js";
 import { verifySeller } from "../../middlewares/verify-seller.js";
 import { uploadDigitalFile as uploadDigitalFileMiddleware } from "../../middlewares/upload-digital-file.js";
@@ -10,14 +11,26 @@ import * as digitalFileController from "./digital-file.controller.js";
 
 const router = Router();
 
-// All routes require authenticated Seller
+// Public Product Routes
+router.get("/public", productController.getApprovedProducts);
+router.get("/public/:id", productController.getApprovedProductById);
+
+// Buyer-only Digital File Download
+router.get(
+    "/:productId/download",
+    verifyToken,
+    verifyBuyer,
+    digitalFileController.downloadDigitalFile
+);
+
+// All routes below require authenticated Seller
 router.use(verifyToken, verifySeller);
 
 // Upload Private Digital Product File
 router.post(
-  "/upload-digital-file",
-  uploadDigitalFileMiddleware,
-  digitalFileController.uploadDigitalFile
+    "/upload-digital-file",
+    uploadDigitalFileMiddleware,
+    digitalFileController.uploadDigitalFile
 );
 
 // Create Product
