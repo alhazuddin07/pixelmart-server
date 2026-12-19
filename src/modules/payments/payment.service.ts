@@ -45,11 +45,22 @@ export const createCheckoutSession = async (
         }
     }
 
-    // Get products from MongoDB
-    const productIds = [
+    // Prevent duplicate product entries in the same cart
+    const uniqueProductIdStrings = [
         ...new Set(items.map((item) => item.productId)),
-    ].map((id) => new ObjectId(id));
+    ];
 
+    if (uniqueProductIdStrings.length !== items.length) {
+        throw new Error(
+            "Your cart contains duplicate products."
+        );
+    }
+
+    const productIds = uniqueProductIdStrings.map(
+        (id) => new ObjectId(id)
+    );
+
+    // Get approved products from MongoDB
     const products = await db
         .collection<IProduct>(PRODUCT_COLLECTION)
         .find({
@@ -61,6 +72,34 @@ export const createCheckoutSession = async (
     if (products.length !== productIds.length) {
         throw new Error(
             "One or more products are unavailable."
+        );
+    }
+
+    // Check whether the buyer has already purchased any product
+    const existingPaidOrder = await db
+        .collection<IOrder>(ORDER_COLLECTION)
+        .findOne({
+            buyerId: buyer.id,
+            paymentStatus: "paid",
+            "items.productId": {
+                $in: productIds,
+            },
+        });
+
+    if (existingPaidOrder) {
+        const purchasedProduct = existingPaidOrder.items.find(
+            (orderItem) =>
+                productIds.some(
+                    (productId) =>
+                        productId.toString() ===
+                        orderItem.productId.toString()
+                )
+        );
+
+        throw new Error(
+            purchasedProduct
+                ? `You have already purchased "${purchasedProduct.productName}".`
+                : "You have already purchased one or more products in your cart."
         );
     }
 
