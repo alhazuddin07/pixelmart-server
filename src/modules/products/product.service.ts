@@ -31,8 +31,6 @@ export const createProduct = async (
 };
 
 // Get Seller Products
-
-// Get Seller Products
 export const getSellerProducts = async (sellerId: string) => {
   return getProductCollection()
     .aggregate([
@@ -159,11 +157,14 @@ export const getSellerProductById = async (
   });
 };
 
+
 // Update Seller Product
 export const updateSellerProduct = async (
   productId: string,
   sellerId: string,
-  updateData: Partial<IProduct>
+  updateData: Partial<IProduct> & {
+    discountPrice?: number | null;
+  }
 ) => {
   if (!ObjectId.isValid(productId)) {
     return null;
@@ -185,8 +186,14 @@ export const updateSellerProduct = async (
   ];
 
   const allowedUpdates: Partial<IProduct> = {};
+  const unsetFields: Record<string, ""> = {};
 
   for (const field of allowedFields) {
+    if (field === "discountPrice" && updateData.discountPrice === null) {
+      unsetFields.discountPrice = "";
+      continue;
+    }
+
     if (updateData[field] !== undefined) {
       Object.assign(allowedUpdates, {
         [field]: updateData[field],
@@ -194,26 +201,39 @@ export const updateSellerProduct = async (
     }
   }
 
+  const updateQuery: {
+    $set: Record<string, unknown>;
+    $unset?: Record<string, "">;
+  } = {
+    $set: {
+      ...allowedUpdates,
+      status: "pending",
+      updatedAt: new Date(),
+    },
+  };
+
+  if (Object.keys(unsetFields).length > 0) {
+    updateQuery.$unset = unsetFields;
+  }
+
+  // Always remove previous rejection reason
+  updateQuery.$unset = {
+    ...updateQuery.$unset,
+    rejectionReason: "",
+  };
+
   return getProductCollection().findOneAndUpdate(
     {
       _id: new ObjectId(productId),
       sellerId,
     },
-    {
-      $set: {
-        ...allowedUpdates,
-        status: "pending",
-        updatedAt: new Date(),
-      },
-      $unset: {
-        rejectionReason: "",
-      },
-    },
+    updateQuery,
     {
       returnDocument: "after",
     }
   );
 };
+
 
 // Delete Seller Product
 export const deleteSellerProduct = async (

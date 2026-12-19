@@ -198,6 +198,11 @@ export const updateSellerProduct = async (
       categoryId:
         req.body.categoryId ??
         existingProduct.categoryId.toString(),
+      discountPrice:
+        req.body.discountPrice === null
+          ? undefined
+          : req.body.discountPrice ??
+          existingProduct.discountPrice,
       digitalFile,
       fileSize: digitalFile.size,
     };
