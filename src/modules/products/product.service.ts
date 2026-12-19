@@ -31,12 +31,116 @@ export const createProduct = async (
 };
 
 // Get Seller Products
-export const getSellerProducts = async (
-  sellerId: string
-) => {
+
+// Get Seller Products
+export const getSellerProducts = async (sellerId: string) => {
   return getProductCollection()
-    .find({ sellerId })
-    .sort({ createdAt: -1 })
+    .aggregate([
+      // Only logged-in seller's products
+      {
+        $match: {
+          sellerId,
+        },
+      },
+
+      // Newest products first
+      {
+        $sort: {
+          createdAt: -1,
+        },
+      },
+
+      // Get Category Information
+      {
+        $lookup: {
+          from: "categories",
+          localField: "categoryId",
+          foreignField: "_id",
+          as: "category",
+        },
+      },
+
+      {
+        $unwind: {
+          path: "$category",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+
+      // Calculate Successful Sales
+      {
+        $lookup: {
+          from: "orders",
+          let: {
+            productId: "$_id",
+            sellerId: "$sellerId",
+          },
+          pipeline: [
+            {
+              $match: {
+                paymentStatus: "paid",
+              },
+            },
+            {
+              $unwind: "$items",
+            },
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    {
+                      $eq: ["$items.productId", "$$productId"],
+                    },
+                    {
+                      $eq: ["$items.sellerId", "$$sellerId"],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                totalSales: {
+                  $sum: "$items.quantity",
+                },
+              },
+            },
+          ],
+          as: "salesData",
+        },
+      },
+
+      // Final Response
+      {
+        $project: {
+          name: 1,
+          categoryId: 1,
+          category: {
+            $ifNull: ["$category.name", "Unknown Category"],
+          },
+          shortDescription: 1,
+          thumbnailImage: 1,
+          regularPrice: 1,
+          discountPrice: 1,
+          status: 1,
+          rejectionReason: 1,
+          createdAt: 1,
+          updatedAt: 1,
+          fileType: 1,
+
+          sales: {
+            $ifNull: [
+              {
+                $arrayElemAt: ["$salesData.totalSales", 0],
+              },
+              0,
+            ],
+          },
+
+        },
+      },
+    ])
     .toArray();
 };
 
