@@ -13,6 +13,12 @@ interface ProductInput {
   fileSize?: number;
   thumbnailImage?: string;
   previewImages?: string[];
+  digitalFile?: {
+    storageKey?: string;
+    originalName?: string;
+    mimeType?: string;
+    size?: number;
+  };
 }
 
 export const validateProductInput = (data: ProductInput) => {
@@ -36,6 +42,7 @@ export const validateProductInput = (data: ProductInput) => {
 
   if (
     typeof data.regularPrice !== "number" ||
+    !Number.isFinite(data.regularPrice) ||
     data.regularPrice <= 0
   ) {
     errors.push("Regular price must be greater than zero.");
@@ -45,6 +52,7 @@ export const validateProductInput = (data: ProductInput) => {
     data.discountPrice !== undefined &&
     (
       typeof data.discountPrice !== "number" ||
+      !Number.isFinite(data.discountPrice) ||
       data.discountPrice <= 0 ||
       data.discountPrice >= (data.regularPrice ?? 0)
     )
@@ -70,6 +78,33 @@ export const validateProductInput = (data: ProductInput) => {
 
   if (!Array.isArray(data.tags)) {
     errors.push("Tags must be an array.");
+  }
+
+  // Private Digital File Validation
+  if (
+    !data.digitalFile ||
+    typeof data.digitalFile !== "object"
+  ) {
+    errors.push("Digital product file is required.");
+  } else {
+    if (!data.digitalFile.storageKey?.trim()) {
+      errors.push("Digital file storage key is required.");
+    }
+
+    if (!data.digitalFile.originalName?.trim()) {
+      errors.push("Digital file name is required.");
+    }
+
+    if (!data.digitalFile.mimeType?.trim()) {
+      errors.push("Digital file MIME type is required.");
+    }
+
+    if (
+      typeof data.digitalFile.size !== "number" ||
+      data.digitalFile.size <= 0
+    ) {
+      errors.push("Valid digital file size is required.");
+    }
   }
 
   return {

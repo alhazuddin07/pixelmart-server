@@ -6,14 +6,16 @@ import productRoutes from "../modules/products/product.route.js";
 import categoryRoutes from "../modules/categories/category.route.js";
 import adminProductRoutes from "../modules/products/product.admin.route.js";
 import sellerApplicationRoutes from "../modules/seller-applications/seller-application.route.js";
-import orderRoutes from "../modules/orders/order.route.js";
+import { adminOrderRouter, buyerOrderRouter, sellerOrderRouter } from "../modules/orders/order.route.js";
 import paymentRoutes from "../modules/payments/payment.route.js";
 
 const router = Router();
 
 router.use("/health", healthRoutes);
 router.use("/user", userRoutes);
-router.use("/admin/orders", orderRoutes);
+router.use("/admin/orders", adminOrderRouter);
+router.use("/orders", buyerOrderRouter);
+router.use("/seller", sellerOrderRouter);
 router.use("/products", productRoutes);
 router.use("/categories", categoryRoutes);
 router.use("/admin/products", adminProductRoutes);
