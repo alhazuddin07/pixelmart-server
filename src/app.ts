@@ -5,25 +5,31 @@ import { toNodeHandler } from "better-auth/node";
 
 import { auth } from "./lib/auth.js";
 import apiRoutes from "./routes/index.js";
+import { handleStripeWebhook } from "./modules/payments/payment.webhook.controller.js";
 
 const app = express();
 
-// CORS Middleware
 app.use(
-  cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
-    credentials: true,
-  })
+    cors({
+        origin: process.env.CLIENT_URL || "http://localhost:3000",
+        credentials: true,
+    })
 );
 
-// Better Auth Handler
-// Must be registered before express.json()
+// Better Auth
 app.all("/api/auth/*splat", toNodeHandler(auth));
+
+// Stripe Webhook - Must be before express.json()
+app.post(
+    "/api/v1/payments/webhook",
+    express.raw({ type: "application/json" }),
+    handleStripeWebhook
+);
 
 // JSON Middleware
 app.use(express.json());
 
-// API Version 1
+// API Routes
 app.use("/api/v1", apiRoutes);
 
 export default app;

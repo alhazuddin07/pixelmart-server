@@ -1,12 +1,13 @@
+import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
-import type { IUser } from "./user.interface.js";
+import type { IUser, UserRole } from "./user.interface.js";
 
 const COLLECTION_NAME = "user";
 
 export const getAllUsers = async () => {
     const db = getDB();
 
-    const users = await db
+    return db
         .collection<IUser>(COLLECTION_NAME)
         .find({})
         .project({
@@ -18,6 +19,44 @@ export const getAllUsers = async () => {
         })
         .sort({ createdAt: -1 })
         .toArray();
+};
 
-    return users;
+export const updateUserRole = async (
+    userId: string,
+    role: UserRole
+) => {
+    if (!ObjectId.isValid(userId)) {
+        return null;
+    }
+
+    const db = getDB();
+    const usersCollection = db.collection<IUser>(COLLECTION_NAME);
+    const _id = new ObjectId(userId);
+
+    const result = await usersCollection.updateOne(
+        { _id },
+        {
+            $set: {
+                role,
+                updatedAt: new Date(),
+            },
+        }
+    );
+
+    if (result.matchedCount === 0) {
+        return null;
+    }
+
+    return usersCollection.findOne(
+        { _id },
+        {
+            projection: {
+                name: 1,
+                email: 1,
+                image: 1,
+                role: 1,
+                createdAt: 1,
+            },
+        }
+    );
 };
