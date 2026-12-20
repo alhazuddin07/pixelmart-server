@@ -60,3 +60,95 @@ export const updateUserRole = async (
         }
     );
 };
+
+
+// Get Featured Creators (Public)
+export const getFeaturedCreators = async () => {
+    const db = getDB();
+
+    return db
+        .collection<IUser>(COLLECTION_NAME)
+        .aggregate([
+            {
+                $match: {
+                    role: "seller",
+                },
+            },
+            {
+                $lookup: {
+                    from: "products",
+                    let: {
+                        sellerId: {
+                            $toString: "$_id",
+                        },
+                    },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        {
+                                            $eq: [
+                                                "$sellerId",
+                                                "$$sellerId",
+                                            ],
+                                        },
+                                        {
+                                            $eq: [
+                                                "$status",
+                                                "approved",
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        {
+                            $count: "productCount",
+                        },
+                    ],
+                    as: "productData",
+                },
+            },
+            {
+                $addFields: {
+                    approvedProductCount: {
+                        $ifNull: [
+                            {
+                                $arrayElemAt: [
+                                    "$productData.productCount",
+                                    0,
+                                ],
+                            },
+                            0,
+                        ],
+                    },
+                },
+            },
+            {
+                $match: {
+                    approvedProductCount: {
+                        $gt: 0,
+                    },
+                },
+            },
+            {
+                $sort: {
+                    approvedProductCount: -1,
+                    createdAt: -1,
+                },
+            },
+            {
+                $limit: 4,
+            },
+            {
+                $project: {
+                    name: 1,
+                    email: 1,
+                    image: 1,
+                    approvedProductCount: 1,
+                },
+            },
+        ])
+        .toArray();
+};

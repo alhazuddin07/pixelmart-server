@@ -1,5 +1,6 @@
 
 import { type Request, type Response } from "express";
+import * as userService from "./user.service.js";
 
 import {
     getAllUsers,
@@ -95,6 +96,30 @@ export const changeUserRole = async (
         return res.status(500).json({
             success: false,
             message: "Failed to update user role.",
+        });
+    }
+};
+
+
+// Get Featured Creators (Public)
+export const getFeaturedCreators = async (
+    req: Request,
+    res: Response
+) => {
+    try {
+        const creators = await userService.getFeaturedCreators();
+
+        return res.status(200).json({
+            success: true,
+            message: "Featured creators retrieved successfully.",
+            data: creators,
+        });
+    } catch (error) {
+        console.error("Get featured creators error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve featured creators.",
         });
     }
 };
