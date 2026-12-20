@@ -7,6 +7,8 @@ import userRoutes from "../modules/users/user.route.js";
 import productRoutes from "../modules/products/product.route.js";
 import categoryRoutes from "../modules/categories/category.route.js";
 import adminProductRoutes from "../modules/products/product.admin.route.js";
+import wishlistRoutes from "../modules/wishlists/wishlist.route.js";
+import adminDashboardRoutes from "../modules/admin-dashboard/admin-dashboard.route.js";
 
 import sellerApplicationRoutes from "../modules/seller-applications/seller-application.route.js";
 
@@ -28,6 +30,9 @@ const router = Router();
 router.use("/health", healthRoutes);
 router.use("/user", userRoutes);
 
+// Admin Dashboard
+router.use("/admin/dashboard", adminDashboardRoutes);
+
 // Order routes
 router.use("/admin/orders", adminOrderRouter);
 router.use("/orders", buyerOrderRouter);
@@ -45,6 +50,9 @@ router.use("/seller/reviews", sellerReviewRouter);
 
 // Payment routes
 router.use("/payments", paymentRoutes);
+
+// Wishlist routes
+router.use("/wishlist", wishlistRoutes);
 
 // Review routes
 router.use("/reviews", reviewRoutes);

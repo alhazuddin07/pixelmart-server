@@ -17,6 +17,7 @@ export const getSellerDashboardData = async (
 
     const productCollection = db.collection<IProduct>("products");
     const orderCollection = db.collection<IOrder>("orders");
+    const reviewCollection = db.collection("reviews");
 
     // 1. Get Product Statistics
     const productStats = await productCollection
@@ -263,6 +264,31 @@ export const getSellerDashboardData = async (
         ])
         .toArray();
 
+    // 5. Get Seller Average Rating
+    const reviewStats = await reviewCollection
+        .aggregate([
+            {
+                $match: {
+                    sellerId,
+                    status: "published",
+                },
+            },
+            {
+                $group: {
+                    _id: null,
+                    averageRating: {
+                        $avg: "$rating",
+                    },
+                    totalReviews: {
+                        $sum: 1,
+                    },
+                },
+            },
+        ])
+        .toArray();
+
+    const averageRating = reviewStats[0]?.averageRating ?? null;
+
     const products = {
         totalProducts: productStats[0]?.totalProducts ?? 0,
         approvedProducts: productStats[0]?.approvedProducts ?? 0,
@@ -281,7 +307,7 @@ export const getSellerDashboardData = async (
         stats: {
             ...products,
             ...sales,
-            averageRating: null,
+            averageRating,
         },
         monthlySales,
         bestSellingProducts,

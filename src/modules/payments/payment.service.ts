@@ -20,6 +20,128 @@ const PRODUCT_COLLECTION = "products";
 
 const COMMISSION_RATE = 0.10;
 
+const isDuplicateKeyError = (error: unknown): boolean => {
+    return (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === 11000
+    );
+};
+
+// Check whether two carts contain exactly the same products and quantities
+const isSameCart = (
+    existingOrder: IOrder,
+    requestedItems: ICheckoutItem[]
+): boolean => {
+    if (existingOrder.items.length !== requestedItems.length) {
+        return false;
+    }
+
+    return requestedItems.every((requestedItem) => {
+        const existingItem = existingOrder.items.find(
+            (item) =>
+                item.productId.toString() === requestedItem.productId
+        );
+
+        return (
+            existingItem !== undefined &&
+            existingItem.quantity === requestedItem.quantity
+        );
+    });
+};
+
+// Resume an existing Stripe Checkout Session
+const resumeExistingCheckout = async (
+    existingOrder: IOrder,
+    requestedItems: ICheckoutItem[]
+) => {
+    const db = getDB();
+    const stripe = getStripe();
+
+    if (!isSameCart(existingOrder, requestedItems)) {
+        throw new Error(
+            "You already have an active checkout for one or more products. Please complete it first."
+        );
+    }
+
+    // Stripe session may still be creating
+    if (!existingOrder.stripeSessionId) {
+        throw new Error(
+            "Your checkout is being prepared. Please try again shortly."
+        );
+    }
+
+    const session = await stripe.checkout.sessions.retrieve(
+        existingOrder.stripeSessionId
+    );
+
+    // Existing session is still active
+    if (session.status === "open" && session.url) {
+        return {
+            orderId: existingOrder.orderId,
+            sessionId: session.id,
+            checkoutUrl: session.url,
+            resumed: true,
+        };
+    }
+
+    // Payment completed but webhook may not have updated MongoDB yet
+    if (session.status === "complete") {
+        if (session.payment_status === "paid") {
+            const paymentIntentId =
+                typeof session.payment_intent === "string"
+                    ? session.payment_intent
+                    : session.payment_intent?.id;
+
+            await db.collection<IOrder>(ORDER_COLLECTION).updateOne(
+                {
+                    _id: existingOrder._id,
+                    paymentStatus: "pending",
+                },
+                {
+                    $set: {
+                        paymentStatus: "paid",
+                        transactionId: paymentIntentId,
+                        paymentIntentId,
+                        updatedAt: new Date(),
+                    },
+                }
+            );
+
+            throw new Error(
+                "Your payment is already completed. Please check My Orders."
+            );
+        }
+
+        throw new Error(
+            "Your payment is being processed. Please wait for confirmation."
+        );
+    }
+
+    // Release expired checkout
+    if (session.status === "expired") {
+        await db.collection<IOrder>(ORDER_COLLECTION).updateOne(
+            {
+                _id: existingOrder._id,
+                paymentStatus: "pending",
+            },
+            {
+                $set: {
+                    paymentStatus: "cancelled",
+                    updatedAt: new Date(),
+                },
+            }
+        );
+
+        return null;
+    }
+
+    throw new Error(
+        "Unable to verify your existing checkout. Please try again later."
+    );
+};
+
 export const createCheckoutSession = async (
     items: ICheckoutItem[],
     buyer: IBuyer
@@ -37,10 +159,7 @@ export const createCheckoutSession = async (
             throw new Error("Invalid product ID.");
         }
 
-        if (
-            !Number.isInteger(item.quantity) ||
-            item.quantity < 1
-        ) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
             throw new Error("Invalid product quantity.");
         }
     }
@@ -51,29 +170,12 @@ export const createCheckoutSession = async (
     ];
 
     if (uniqueProductIdStrings.length !== items.length) {
-        throw new Error(
-            "Your cart contains duplicate products."
-        );
+        throw new Error("Your cart contains duplicate products.");
     }
 
     const productIds = uniqueProductIdStrings.map(
         (id) => new ObjectId(id)
     );
-
-    // Get approved products from MongoDB
-    const products = await db
-        .collection<IProduct>(PRODUCT_COLLECTION)
-        .find({
-            _id: { $in: productIds },
-            status: "approved",
-        })
-        .toArray();
-
-    if (products.length !== productIds.length) {
-        throw new Error(
-            "One or more products are unavailable."
-        );
-    }
 
     // Check whether the buyer has already purchased any product
     const existingPaidOrder = await db
@@ -101,6 +203,41 @@ export const createCheckoutSession = async (
                 ? `You have already purchased "${purchasedProduct.productName}".`
                 : "You have already purchased one or more products in your cart."
         );
+    }
+
+    // Check for an existing pending checkout
+    const existingPendingOrder = await db
+        .collection<IOrder>(ORDER_COLLECTION)
+        .findOne({
+            buyerId: buyer.id,
+            paymentStatus: "pending",
+            "items.productId": {
+                $in: productIds,
+            },
+        });
+
+    if (existingPendingOrder) {
+        const resumed = await resumeExistingCheckout(
+            existingPendingOrder,
+            items
+        );
+
+        if (resumed) {
+            return resumed;
+        }
+    }
+
+    // Get approved products from MongoDB
+    const products = await db
+        .collection<IProduct>(PRODUCT_COLLECTION)
+        .find({
+            _id: { $in: productIds },
+            status: "approved",
+        })
+        .toArray();
+
+    if (products.length !== productIds.length) {
+        throw new Error("One or more products are unavailable.");
     }
 
     // Prepare order items using database prices
@@ -159,10 +296,44 @@ export const createCheckoutSession = async (
         updatedAt: new Date(),
     };
 
-    // Save pending order
-    const orderResult = await db
-        .collection<IOrder>(ORDER_COLLECTION)
-        .insertOne(order);
+    // Insert pending order with duplicate protection
+    let orderResult;
+
+    try {
+        orderResult = await db
+            .collection<IOrder>(ORDER_COLLECTION)
+            .insertOne(order);
+    } catch (error) {
+        if (isDuplicateKeyError(error)) {
+            // Another request may have created the pending order
+            const concurrentOrder = await db
+                .collection<IOrder>(ORDER_COLLECTION)
+                .findOne({
+                    buyerId: buyer.id,
+                    paymentStatus: "pending",
+                    "items.productId": {
+                        $in: productIds,
+                    },
+                });
+
+            if (concurrentOrder) {
+                const resumed = await resumeExistingCheckout(
+                    concurrentOrder,
+                    items
+                );
+
+                if (resumed) {
+                    return resumed;
+                }
+            }
+
+            throw new Error(
+                "You already have an active checkout for one or more products. Please try again shortly."
+            );
+        }
+
+        throw error;
+    }
 
     try {
         const clientUrl =
@@ -199,7 +370,10 @@ export const createCheckoutSession = async (
 
         // Save Stripe Session ID
         await db.collection<IOrder>(ORDER_COLLECTION).updateOne(
-            { _id: orderResult.insertedId },
+            {
+                _id: orderResult.insertedId,
+                paymentStatus: "pending",
+            },
             {
                 $set: {
                     stripeSessionId: session.id,
@@ -212,11 +386,13 @@ export const createCheckoutSession = async (
             orderId,
             sessionId: session.id,
             checkoutUrl: session.url,
+            resumed: false,
         };
     } catch (error) {
         // Remove pending order if Stripe session creation fails
         await db.collection<IOrder>(ORDER_COLLECTION).deleteOne({
             _id: orderResult.insertedId,
+            paymentStatus: "pending",
         });
 
         throw error;
