@@ -307,6 +307,120 @@ export const getApprovedProducts = async () => {
     .toArray();
 };
 
+
+// Get Trending Products (Public)
+export const getTrendingProducts = async () => {
+  return getProductCollection()
+    .aggregate([
+      {
+        $match: {
+          status: "approved",
+        },
+      },
+      {
+        $lookup: {
+          from: "orders",
+          let: {
+            productId: "$_id",
+            sellerId: "$sellerId",
+          },
+          pipeline: [
+            {
+              $match: {
+                paymentStatus: "paid",
+              },
+            },
+            {
+              $unwind: "$items",
+            },
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    {
+                      $eq: ["$items.productId", "$$productId"],
+                    },
+                    {
+                      $eq: ["$items.sellerId", "$$sellerId"],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                totalSales: {
+                  $sum: "$items.quantity",
+                },
+              },
+            },
+          ],
+          as: "salesData",
+        },
+      },
+      {
+        $addFields: {
+          sales: {
+            $ifNull: [
+              {
+                $arrayElemAt: ["$salesData.totalSales", 0],
+              },
+              0,
+            ],
+          },
+        },
+      },
+      {
+        $match: {
+          sales: { $gt: 0 },
+        },
+      },
+      {
+        $sort: {
+          sales: -1,
+          createdAt: -1,
+        },
+      },
+      {
+        $limit: 4,
+      },
+      {
+        $lookup: {
+          from: "categories",
+          localField: "categoryId",
+          foreignField: "_id",
+          as: "category",
+        },
+      },
+      {
+        $unwind: {
+          path: "$category",
+          preserveNullAndEmptyArrays: false,
+        },
+      },
+      {
+        $project: {
+          name: 1,
+          shortDescription: 1,
+          thumbnailImage: 1,
+          regularPrice: 1,
+          discountPrice: 1,
+          fileType: 1,
+          sellerId: 1,
+          sales: 1,
+          category: {
+            _id: "$category._id",
+            name: "$category.name",
+            slug: "$category.slug",
+          },
+        },
+      },
+    ])
+    .toArray();
+};
+
+
 // Get Single Approved Product (Public)
 export const getApprovedProductById = async (
   productId: string

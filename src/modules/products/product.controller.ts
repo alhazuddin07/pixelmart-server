@@ -330,6 +330,29 @@ export const getApprovedProducts = async (
   }
 };
 
+// Get Trending Products (Public)
+export const getTrendingProducts = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const products = await productService.getTrendingProducts();
+
+    return res.status(200).json({
+      success: true,
+      message: "Trending products retrieved successfully.",
+      data: products,
+    });
+  } catch (error) {
+    console.error("Get trending products error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve trending products.",
+    });
+  }
+};
+
 // Get Single Approved Product (Public)
 export const getApprovedProductById = async (
   req: Request,

@@ -15,6 +15,9 @@ const router = Router();
 router.get("/public", productController.getApprovedProducts);
 router.get("/public/:id", productController.getApprovedProductById);
 
+// Get Trending Products
+router.get("/trending", productController.getTrendingProducts);
+
 // Buyer-only Digital File Download
 router.get(
     "/:productId/download",
