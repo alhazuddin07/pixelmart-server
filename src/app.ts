@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
+import { connectDB } from "./config/db.js";
 
 import { auth } from "./lib/auth.js";
 import apiRoutes from "./routes/index.js";
@@ -15,6 +16,16 @@ app.use(
         credentials: true,
     })
 );
+
+// Ensure MongoDB connection before handling API requests
+app.use(async (_req, _res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
 
 // Better Auth
 app.all("/api/auth/*splat", toNodeHandler(auth));
