@@ -183,3 +183,26 @@ export const deleteReview = async (req: Request, res: Response) => {
     });
   }
 };
+
+// Get latest published reviews for homepage
+export const getFeaturedReviews = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const reviews = await reviewService.getFeaturedReviews();
+
+    return res.status(200).json({
+      success: true,
+      message: "Featured reviews retrieved successfully.",
+      data: reviews,
+    });
+  } catch (error) {
+    console.error("Get featured reviews error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve featured reviews.",
+    });
+  }
+};

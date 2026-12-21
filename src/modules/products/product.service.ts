@@ -1,7 +1,10 @@
 
 import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
-import type { IProduct } from "./product.interface.js";
+import type {
+  IProduct,
+  IApprovedProductsQuery,
+} from "./product.interface.js";
 
 const COLLECTION_NAME = "products";
 
@@ -255,56 +258,286 @@ export const deleteSellerProduct = async (
 
 
 // Get All Approved Products (Public)
-export const getApprovedProducts = async () => {
-  return getProductCollection()
-    .aggregate([
-      {
-        $match: {
-          status: "approved",
-        },
+export const getApprovedProducts = async (
+  query: IApprovedProductsQuery
+) => {
+  const {
+    search,
+    category,
+    minPrice,
+    maxPrice,
+    rating,
+    fileType,
+    sort = "newest",
+    page = 1,
+    limit = 12,
+  } = query;
+
+  const safePage = Math.max(1, page);
+  const safeLimit = Math.min(50, Math.max(1, limit));
+  const skip = (safePage - 1) * safeLimit;
+
+  const matchStage: Record<string, unknown> = {
+    status: "approved",
+  };
+
+  // Search by name, descriptions and tags
+  if (search?.trim()) {
+    const searchRegex = new RegExp(
+      search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      "i"
+    );
+
+    matchStage.$or = [
+      { name: searchRegex },
+      { shortDescription: searchRegex },
+      { fullDescription: searchRegex },
+      { tags: searchRegex },
+    ];
+  }
+
+  // Category filter
+  if (category && ObjectId.isValid(category)) {
+    matchStage.categoryId = new ObjectId(category);
+  }
+
+  // File type filter
+  if (fileType?.trim()) {
+    matchStage.fileType = fileType.trim();
+  }
+
+  const pipeline: any[] = [
+    {
+      $match: matchStage,
+    },
+
+    // Get Category
+    {
+      $lookup: {
+        from: "categories",
+        localField: "categoryId",
+        foreignField: "_id",
+        as: "category",
       },
-      {
-        $sort: {
-          createdAt: -1,
-        },
+    },
+    {
+      $unwind: {
+        path: "$category",
+        preserveNullAndEmptyArrays: false,
       },
-      {
-        $lookup: {
-          from: "categories",
-          localField: "categoryId",
-          foreignField: "_id",
-          as: "category",
-        },
-      },
-      {
-        $unwind: {
-          path: "$category",
-          preserveNullAndEmptyArrays: false,
-        },
-      },
-      {
-        $project: {
-          name: 1,
-          shortDescription: 1,
-          fullDescription: 1,
-          thumbnailImage: 1,
-          previewImages: 1,
-          regularPrice: 1,
-          discountPrice: 1,
-          tags: 1,
-          fileType: 1,
-          fileSize: 1,
-          sellerId: 1,
-          createdAt: 1,
-          category: {
-            _id: "$category._id",
-            name: "$category.name",
-            slug: "$category.slug",
+    },
+
+    // Get Seller
+    {
+      $lookup: {
+        from: "user",
+        let: {
+          sellerObjectId: {
+            $convert: {
+              input: "$sellerId",
+              to: "objectId",
+              onError: null,
+              onNull: null,
+            },
           },
         },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $eq: ["$_id", "$$sellerObjectId"],
+              },
+            },
+          },
+          {
+            $project: {
+              name: 1,
+              image: 1,
+            },
+          },
+        ],
+        as: "seller",
       },
-    ])
+    },
+    {
+      $unwind: {
+        path: "$seller",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // Calculate Effective Price
+    {
+      $addFields: {
+        effectivePrice: {
+          $ifNull: ["$discountPrice", "$regularPrice"],
+        },
+      },
+    },
+
+    // Price Filter
+    ...(minPrice !== undefined || maxPrice !== undefined
+      ? [
+        {
+          $match: {
+            effectivePrice: {
+              ...(minPrice !== undefined
+                ? { $gte: minPrice }
+                : {}),
+              ...(maxPrice !== undefined
+                ? { $lte: maxPrice }
+                : {}),
+            },
+          },
+        },
+      ]
+      : []),
+
+    // Get Published Reviews
+    {
+      $lookup: {
+        from: "reviews",
+        let: {
+          productId: "$_id",
+        },
+        pipeline: [
+          {
+            $match: {
+              status: "published",
+              $expr: {
+                $eq: ["$productId", "$$productId"],
+              },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              averageRating: {
+                $avg: "$rating",
+              },
+              reviewCount: {
+                $sum: 1,
+              },
+            },
+          },
+        ],
+        as: "reviewData",
+      },
+    },
+
+    // Add Average Rating and Review Count
+    {
+      $addFields: {
+        averageRating: {
+          $ifNull: [
+            {
+              $arrayElemAt: [
+                "$reviewData.averageRating",
+                0,
+              ],
+            },
+            null,
+          ],
+        },
+        reviewCount: {
+          $ifNull: [
+            {
+              $arrayElemAt: [
+                "$reviewData.reviewCount",
+                0,
+              ],
+            },
+            0,
+          ],
+        },
+      },
+    },
+
+    // Rating Filter
+    ...(rating !== undefined
+      ? [
+        {
+          $match: {
+            averageRating: {
+              $gte: rating,
+            },
+          },
+        },
+      ]
+      : []),
+
+    // Sorting
+    {
+      $sort:
+        sort === "price-low"
+          ? { effectivePrice: 1, createdAt: -1 }
+          : sort === "price-high"
+            ? { effectivePrice: -1, createdAt: -1 }
+            : sort === "rating"
+              ? { averageRating: -1, createdAt: -1 }
+              : { createdAt: -1 },
+    },
+
+    // Pagination
+    {
+      $facet: {
+        products: [
+          {
+            $skip: skip,
+          },
+          {
+            $limit: safeLimit,
+          },
+          {
+            $project: {
+              name: 1,
+              shortDescription: 1,
+              fullDescription: 1,
+              thumbnailImage: 1,
+              previewImages: 1,
+              regularPrice: 1,
+              discountPrice: 1,
+              effectivePrice: 1,
+              tags: 1,
+              fileType: 1,
+              fileSize: 1,
+              sellerId: 1,
+              seller: 1,
+              averageRating: 1,
+              reviewCount: 1,
+              createdAt: 1,
+              category: {
+                _id: "$category._id",
+                name: "$category.name",
+                slug: "$category.slug",
+              },
+            },
+          },
+        ],
+        totalCount: [
+          {
+            $count: "count",
+          },
+        ],
+      },
+    },
+  ];
+
+  const [result] = await getProductCollection()
+    .aggregate(pipeline)
     .toArray();
+
+  const totalProducts = result?.totalCount[0]?.count ?? 0;
+
+  return {
+    products: result?.products ?? [],
+    pagination: {
+      currentPage: safePage,
+      limit: safeLimit,
+      totalProducts,
+      totalPages: Math.ceil(totalProducts / safeLimit),
+    },
+  };
 };
 
 

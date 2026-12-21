@@ -180,3 +180,24 @@ export const getSellerReviews = async (
     .toArray();
 };
 
+
+// Get latest published reviews for homepage
+export const getFeaturedReviews = async () => {
+  const db = getDB();
+
+  return db
+    .collection(REVIEWS_COLLECTION)
+    .find(
+      { status: "published" },
+      {
+        projection: {
+          buyerEmail: 0,
+          buyerId: 0,
+          sellerId: 0,
+        },
+      }
+    )
+    .sort({ createdAt: -1 })
+    .limit(6)
+    .toArray();
+};

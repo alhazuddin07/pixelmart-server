@@ -11,6 +11,9 @@ const router = Router();
 // Public: Get reviews of a product
 router.get("/product/:productId", reviewController.getProductReviews);
 
+// Public: Get featured reviews for homepage
+router.get("/featured", reviewController.getFeaturedReviews);
+
 // Protected: Buyer routes
 router.use(verifyToken, verifyBuyer);
 

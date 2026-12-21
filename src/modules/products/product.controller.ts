@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import * as productService from "./product.service.js";
 import { validateProductInput } from "./product.validation.js";
 import { getDB } from "../../config/db.js";
+import type { IApprovedProductsQuery } from "./product.interface.js";
 
 // Check Digital File Ownership
 const isValidDigitalFile = (
@@ -313,7 +314,29 @@ export const getApprovedProducts = async (
   res: Response
 ) => {
   try {
-    const products = await productService.getApprovedProducts();
+    const query: IApprovedProductsQuery = {
+      search: req.query.search as string,
+      category: req.query.category as string,
+      fileType: req.query.fileType as string,
+      sort: req.query.sort as IApprovedProductsQuery["sort"],
+      minPrice: req.query.minPrice
+        ? Number(req.query.minPrice)
+        : undefined,
+      maxPrice: req.query.maxPrice
+        ? Number(req.query.maxPrice)
+        : undefined,
+      rating: req.query.rating
+        ? Number(req.query.rating)
+        : undefined,
+      page: req.query.page
+        ? Number(req.query.page)
+        : 1,
+      limit: req.query.limit
+        ? Number(req.query.limit)
+        : 12,
+    };
+
+    const products = await productService.getApprovedProducts(query);
 
     return res.status(200).json({
       success: true,

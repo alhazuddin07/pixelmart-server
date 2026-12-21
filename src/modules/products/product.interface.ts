@@ -42,3 +42,15 @@ export interface IProduct {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export interface IApprovedProductsQuery {
+  search?: string;
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  rating?: number;
+  fileType?: string;
+  sort?: "newest" | "price-low" | "price-high" | "rating";
+  page?: number;
+  limit?: number;
+}
