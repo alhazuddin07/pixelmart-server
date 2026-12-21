@@ -1,6 +1,7 @@
 
 import { type Request, type Response } from "express";
 import * as userService from "./user.service.js";
+import { ObjectId } from "mongodb";
 
 import {
     getAllUsers,
@@ -123,3 +124,75 @@ export const getFeaturedCreators = async (
         });
     }
 };
+
+// Get All Creators (Public)
+export const getAllCreators = async (
+    req: Request,
+    res: Response
+) => {
+    try {
+        const creators = await userService.getAllCreators();
+
+        return res.status(200).json({
+            success: true,
+            message: "Creators retrieved successfully.",
+            data: creators,
+        });
+    } catch (error) {
+        console.error("Get all creators error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve creators.",
+        });
+    }
+};
+
+// Get Single Creator Details (Public)
+export const getCreatorById = async (
+    req: Request,
+    res: Response
+) => {
+    try {
+        const id = Array.isArray(req.params.id)
+            ? req.params.id[0]
+            : req.params.id;
+
+        if (!id) {
+            return res.status(400).json({
+                success: false,
+                message: "Creator ID is required.",
+            });
+        }
+
+        if (!ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid creator ID.",
+            });
+        }
+
+        const creator = await userService.getCreatorById(id);
+
+        if (!creator) {
+            return res.status(404).json({
+                success: false,
+                message: "Creator not found.",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Creator details retrieved successfully.",
+            data: creator,
+        });
+    } catch (error) {
+        console.error("Get creator details error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve creator details.",
+        });
+    }
+};
+

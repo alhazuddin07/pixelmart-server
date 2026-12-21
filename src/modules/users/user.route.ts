@@ -8,12 +8,16 @@ import {
     getUsers,
     changeUserRole,
     getFeaturedCreators,
+    getAllCreators,
+    getCreatorById,
 } from "./user.controller.js";
 
 const router = Router();
 
 // Public Routes
 router.get("/featured-creators", getFeaturedCreators);
+router.get("/creators", getAllCreators);
+router.get("/creators/:id", getCreatorById);
 
 // Admin-only Routes
 router.use(verifyToken, verifyAdmin);

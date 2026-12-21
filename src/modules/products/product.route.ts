@@ -18,6 +18,14 @@ router.get("/public/:id", productController.getApprovedProductById);
 // Get Trending Products
 router.get("/trending", productController.getTrendingProducts);
 
+// Buyer-only Download History
+router.get(
+    "/download-history",
+    verifyToken,
+    verifyBuyer,
+    digitalFileController.getBuyerDownloadHistory
+);
+
 // Buyer-only Digital File Download
 router.get(
     "/:productId/download",

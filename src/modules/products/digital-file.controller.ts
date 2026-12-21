@@ -25,8 +25,8 @@ export const uploadDigitalFile = async (
 
     const extension = file.originalname.includes(".")
       ? file.originalname.substring(
-          file.originalname.lastIndexOf(".")
-        )
+        file.originalname.lastIndexOf(".")
+      )
       : "";
 
     const publicId = `${randomUUID()}${extension}`;
@@ -163,6 +163,15 @@ export const downloadDigitalFile = async (
       }
     );
 
+    // Save Download Access History
+    await db.collection("downloadHistory").insertOne({
+      buyerId,
+      productId: new ObjectId(productId),
+      productName: product.name,
+      thumbnailImage: product.thumbnailImage,
+      accessedAt: new Date(),
+    });
+
     return res.status(200).json({
       success: true,
       message: "Download link generated successfully.",
@@ -181,3 +190,33 @@ export const downloadDigitalFile = async (
   }
 };
 
+// Get Buyer's Recent Download History
+export const getBuyerDownloadHistory = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const buyerId = req.user!.id;
+    const db = getDB();
+
+    const downloadHistory = await db
+      .collection("downloadHistory")
+      .find({ buyerId })
+      .sort({ accessedAt: -1 })
+      .limit(5)
+      .toArray();
+
+    return res.status(200).json({
+      success: true,
+      message: "Download history retrieved successfully.",
+      data: downloadHistory,
+    });
+  } catch (error) {
+    console.error("Get Download History Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve download history.",
+    });
+  }
+};

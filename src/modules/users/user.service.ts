@@ -152,3 +152,168 @@ export const getFeaturedCreators = async () => {
         ])
         .toArray();
 };
+
+// Get All Public Creators
+export const getAllCreators = async () => {
+    const db = getDB();
+
+    return db
+        .collection<IUser>(COLLECTION_NAME)
+        .aggregate([
+            {
+                $match: {
+                    role: "seller",
+                },
+            },
+            {
+                $lookup: {
+                    from: "products",
+                    let: {
+                        sellerId: {
+                            $toString: "$_id",
+                        },
+                    },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        {
+                                            $eq: [
+                                                "$sellerId",
+                                                "$$sellerId",
+                                            ],
+                                        },
+                                        {
+                                            $eq: [
+                                                "$status",
+                                                "approved",
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        {
+                            $count: "productCount",
+                        },
+                    ],
+                    as: "productData",
+                },
+            },
+            {
+                $addFields: {
+                    approvedProductCount: {
+                        $ifNull: [
+                            {
+                                $arrayElemAt: [
+                                    "$productData.productCount",
+                                    0,
+                                ],
+                            },
+                            0,
+                        ],
+                    },
+                },
+            },
+            {
+                $project: {
+                    name: 1,
+                    image: 1,
+                    approvedProductCount: 1,
+                    createdAt: 1,
+                },
+            },
+            {
+                $sort: {
+                    approvedProductCount: -1,
+                    createdAt: -1,
+                },
+            },
+        ])
+        .toArray();
+};
+
+// Get Single Creator With Approved Products
+export const getCreatorById = async (creatorId: string) => {
+    if (!ObjectId.isValid(creatorId)) {
+        return null;
+    }
+
+    const db = getDB();
+
+    const creators = await db
+        .collection<IUser>(COLLECTION_NAME)
+        .aggregate([
+            {
+                $match: {
+                    _id: new ObjectId(creatorId),
+                    role: "seller",
+                },
+            },
+            {
+                $lookup: {
+                    from: "products",
+                    let: {
+                        sellerId: {
+                            $toString: "$_id",
+                        },
+                    },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $and: [
+                                        {
+                                            $eq: [
+                                                "$sellerId",
+                                                "$$sellerId",
+                                            ],
+                                        },
+                                        {
+                                            $eq: [
+                                                "$status",
+                                                "approved",
+                                            ],
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        {
+                            $sort: {
+                                createdAt: -1,
+                            },
+                        },
+                        {
+                            $project: {
+                                name: 1,
+                                shortDescription: 1,
+                                thumbnailImage: 1,
+                                regularPrice: 1,
+                                discountPrice: 1,
+                                fileType: 1,
+                                createdAt: 1,
+                            },
+                        },
+                    ],
+                    as: "products",
+                },
+            },
+            {
+                $project: {
+                    name: 1,
+                    image: 1,
+                    createdAt: 1,
+                    approvedProductCount: {
+                        $size: "$products",
+                    },
+                    products: 1,
+                },
+            },
+        ])
+        .toArray();
+
+    return creators[0] || null;
+};
+
