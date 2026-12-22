@@ -3,6 +3,8 @@ import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { client, getDB } from "../config/db.js";
 
+const isHttps = process.env.BETTER_AUTH_URL?.startsWith("https://") ?? false;
+
 export const auth = betterAuth({
   appName: "PixelMart",
 
@@ -12,8 +14,8 @@ export const auth = betterAuth({
 
   advanced: {
     defaultCookieAttributes: {
-      sameSite: "none",
-      secure: true,
+      sameSite: isHttps ? "none" : "lax",
+      secure: isHttps,
     },
   },
 
