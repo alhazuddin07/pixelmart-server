@@ -1,6 +1,6 @@
 
 import { Router } from "express";
-
+import aiRoutes from "../modules/ai/ai.route.js";
 import healthRoutes from "../modules/health/health.route.js";
 import userRoutes from "../modules/users/user.route.js";
 
@@ -53,6 +53,9 @@ router.use("/payments", paymentRoutes);
 
 // Wishlist routes
 router.use("/wishlist", wishlistRoutes);
+
+// AI Assistant routes
+router.use("/ai", aiRoutes);
 
 // Review routes
 router.use("/reviews", reviewRoutes);
